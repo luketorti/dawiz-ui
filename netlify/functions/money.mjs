@@ -10,12 +10,13 @@ import { SEASON_GAMES, byStandings, cents, payPlaces, roundMoney, standingsKey }
 //   Playoff Money   $60 / $42 / $18, a separate playoff pool, not built yet (always blank here)
 // Until a date is reached the amounts are provisional: what it would pay if it ended today.
 const ENTRY = 40;
-const HALF_PAY = [25, 15];
+export const HALF_PAY = [25, 15];
 const SEASON_PAY = [100, 60, 30, 10];
 // 2026-27: 1344 games, half (672) reached on Jan 3. Re-check every season (the schedule script is in the notes).
 export const HALFWAY = "2027-01-03";
 // Halfway is computed from game dates with the CURRENT rosters, so it goes wrong once rosters.json changes at the
-// midseason drop/pick. Before that, freeze the winners here, e.g. { Phil: 25, Matt: 15 }.
+// midseason drop/pick. scripts/finish-droppick.mjs freezes the winners here, e.g. {"Phil":25,"Matt":15}; set it back to
+// null for a new season.
 const HALFWAY_PAID = null;
 // Places follow the DaWiz standings order (rule 9: TP, then PPG, then goals, then fewest GP); only owners equal on
 // all four share the places they cover, like Round Money.

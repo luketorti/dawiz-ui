@@ -23,7 +23,7 @@ createServer(async (req, res) => {
       // Like Netlify: the request, for ?query and (drop/pick organizer) a POST body.
       const body = req.method === "POST" ? Buffer.concat(await Array.fromAsync(req)) : undefined;
       const r = await api[path](new Request(`http://localhost${req.url}`, { method: req.method, headers: req.headers, body }));
-      res.writeHead(r.status, { "content-type": "application/json" });
+      res.writeHead(r.status, Object.fromEntries(r.headers));
       return res.end(await r.text());
     } catch (e) {
       res.writeHead(500).end(String(e));

@@ -53,22 +53,24 @@ The event runs on the Drop/Pick page (rule 8 on the Rules page). All numbers are
 
 **Before the event**
 1. In Netlify (Site configuration → Environment variables) set `DROPPICK_KEY` to the organizer's password. Without it nobody can enter choices.
-2. Publish the site with the Drop/Pick page (one deploy). Try it on a deploy preview first: start an event, enter a few choices, then delete it ("Delete the event…").
-3. After the halfway date, note the Half-Way Point winners from The Money (still correct, since rosters haven't changed yet).
+2. Rehearse on the test site (https://dawizuidev.netlify.app, which has its own `DROPPICK_KEY` and its own storage): start an event, enter choices to the end, then try the finish script on a copy of the files with `node scripts/finish-droppick.mjs --test`. Delete the event afterwards ("Delete the event…").
+3. Publish the live site with the Drop/Pick page (one deploy; a new `DROPPICK_KEY` only counts in deploys made after it's set). Make sure no test event is left on it.
 
 **On the night**
 1. Open Drop/Pick, click "Organizer" at the bottom and enter the password. Start the drop/pick (stats as of the halfway date).
-2. Enter each choice as it's announced; the form only lists legal drops and picks and refuses moves that break the position rule. "Undo last entry" fixes a mistake. Everyone else's page checks for new choices every 20 seconds while it's on screen (the one exception to the no-auto-refresh rule; it stops when the event ends).
-3. When the last choice is in, download `teamFeed.csv` and `droppick.json` from the organizer panel.
+2. Enter each choice as it's announced; the lists hold only legal drops and picks (type part of a name to find a pick), and moves that break the position rule are refused. "Undo last entry" fixes a mistake. Everyone else's page checks for new choices every 20 seconds while it's on screen (the one exception to the no-auto-refresh rule; it stops when the event ends).
+3. When the last choice is in, every screen says the drop/pick is over. Everything is already saved on the site. Don't delete the event yet.
 
 **Afterwards** (one deploy)
-1. Freeze the Half-Way Point winners in `HALFWAY_PAID` in `netlify/functions/money.mjs` (it is otherwise computed with the current rosters, which would be the new ones).
-2. Replace `data/teamFeed.csv` with the downloaded one and put `droppick.json` in `public/` (the permanent record: the page shows it once the live event is deleted).
-3. Rebuild the rosters (**not** the draft, which must stay a record of the original draft):
+1. In the project folder, with the latest version from GitHub, run the finish script:
    ```bash
-   node scripts/build-rosters.mjs
+   node scripts/finish-droppick.mjs
    ```
-4. Check it locally with `node server.mjs`, then commit, push and publish (see Deploy). Then delete the live event on the Drop/Pick page, so it shows the record.
+   It reads the finished event from the live site and lists every choice so you can check them. It saves the record (`public/droppick.json`), writes the new teams (`data/teamFeed.csv`), freezes the Half-Way Point winners (`HALFWAY_PAID` in `netlify/functions/money.mjs`, otherwise computed with the new teams) and rebuilds the rosters. It stops without changing anything if the event isn't finished, looks like a rehearsal, or started from different teams. The draft isn't touched: it stays a record of the original draft, so don't rebuild it.
+2. Check the site locally with `node server.mjs`, then commit, push and publish (see Deploy).
+3. Once the new teams are on the live site, you can delete the event on the Drop/Pick page. The page then shows the saved record.
+
+The organizer panel's two "Backup" buttons download the same `teamFeed.csv` and `droppick.json`, in case the script can't be used. Then also set `HALFWAY_PAID` by hand, from The Money as it stood before the new teams, and run `node scripts/build-rosters.mjs`.
 
 ### 2. New year (new bible, new draft, new teams)
 
@@ -80,10 +82,11 @@ The event runs on the Drop/Pick page (rule 8 on the Rules page). All numbers are
    node scripts/build-draft.mjs --force
    ```
 3. Change the edition in the Standings heading: in `public/index.html`, `DaWiz L` becomes `DaWiz LI` (it's the only place the numeral appears).
-4. Check it locally with `node server.mjs`. Early in a season, standings show zeros and Overnight is empty until games are played. Make sure the owners, the draft order, positions and prices look right.
-5. Commit, push and publish (see Deploy).
+4. Clear last season's drop/pick: delete `public/droppick.json`, set `HALFWAY_PAID` back to `null` and set `HALFWAY` to the new season's halfway date (both in `netlify/functions/money.mjs`), and delete any event left on the Drop/Pick page.
+5. Check it locally with `node server.mjs`. Early in a season, standings show zeros and Overnight is empty until games are played. Make sure the owners, the draft order, positions and prices look right.
+6. Commit, push and publish (see Deploy).
 
-The season is worked out from today's date (it switches on September 1), and the snake order and freebie pricing follow the number of owners and rounds in `teamFeed.csv`, so nothing else needs editing.
+The season is worked out from today's date (it switches on September 1), and the snake order and freebie pricing follow the number of owners and rounds in `teamFeed.csv`, so nothing else there needs editing.
 
 `rosters.json`, `bible.json` and `draft.json` must be committed, since Netlify doesn't run the build scripts.
 

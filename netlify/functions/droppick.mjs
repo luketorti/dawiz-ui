@@ -36,13 +36,16 @@ async function storage() {
   };
 }
 
-// Every skater's season totals up to asOf (one paged NHL call), plus pool players who hadn't played by then.
+// Every skater's season totals up to asOf (one paged NHL call; a second one for teams, which an aggregate query
+// leaves out), plus pool players who hadn't played by then.
 async function snapshot(asOf) {
   const rows = await skaterStats(`isAggregate=true&cayenneExp=${encodeURIComponent(`seasonId=${seasonId(asOf)} and gameDate<="${asOf}" and gameTypeId=2`)}`);
+  const teams = await skaterStats(`cayenneExp=${encodeURIComponent(`seasonId=${seasonId(asOf)} and gameTypeId=2`)}`);
+  const teamOf = new Map(teams.data.map((p) => [p.playerId, p.teamAbbrevs?.split(",").pop().trim() ?? null]));
   const stats = {};
   for (const p of rows.data) {
     stats[p.playerId] = {
-      name: p.skaterFullName, pos: bible[p.playerId]?.pos ?? p.positionCode, team: p.teamAbbrevs?.split(",").pop().trim() ?? null,
+      name: p.skaterFullName, pos: bible[p.playerId]?.pos ?? p.positionCode, team: teamOf.get(p.playerId) ?? null,
       cost: bible[p.playerId]?.cost ?? null, gp: p.gamesPlayed, g: p.goals, a: p.assists, tp: p.points,
     };
   }

@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { etDate, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { etDate, seasonTotals } from "../lib/nhl.mjs";
 import bible from "../lib/bible.json" with { type: "json" };
 
 // Drop/pick: a player priced above this in the bible can't be picked.
@@ -13,9 +13,9 @@ const benched = new Map();
 for (const r of rosters) for (const p of r.bench ?? []) benched.set(p.id, [...(benched.get(p.id) ?? []), r.owner]);
 
 export default async () => {
-  const totals = await skaterStats(`cayenneExp=${encodeURIComponent(`seasonId=${seasonId()} and gameTypeId=2`)}`);
+  const totals = await seasonTotals();
 
-  const players = totals.data
+  const players = totals
     .filter((p) => !taken.has(p.playerId) && p.points > 0)
     .sort((x, y) => y.points - x.points || y.goals - x.goals || x.skaterFullName.localeCompare(y.skaterFullName))
     .slice(0, TOP)

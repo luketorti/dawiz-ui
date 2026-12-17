@@ -1,5 +1,5 @@
 import bible from "../lib/bible.json" with { type: "json" };
-import { WEB, etDate, gameLines, getJson, onlyIds, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { WEB, dayLines, etDate, getJson, seasonTotals } from "../lib/nhl.mjs";
 
 // One NHL team's current skaters (/api/nhlteam?team=EDM) with season totals, last night's line, bible position and
 // price, and the team's game today. The NHL team page merges in owners from /api/standings. Goalies are left out
@@ -9,15 +9,14 @@ export default async (req) => {
   if (!/^[A-Z]{3}$/.test(team)) return new Response("team must be a 3-letter code", { status: 400 });
   const today = etDate();
 
-  // The roster first, so the stats queries ask only for this team's skaters (1 page each, not the whole league).
   const [roster, schedule] = await Promise.all([getJson(`${WEB}/roster/${team}/current`), getJson(`${WEB}/schedule/${today}`)]);
-  const ids = onlyIds([...roster.forwards, ...roster.defensemen].map((p) => p.id));
+  const ids = [...roster.forwards, ...roster.defensemen].map((p) => p.id);
   const [totals, overnight] = await Promise.all([
-    skaterStats(`cayenneExp=${encodeURIComponent(`seasonId=${seasonId()} and gameTypeId=2${ids}`)}`),
-    gameLines(etDate(-1), ids),
+    seasonTotals({ ids }),
+    dayLines(etDate(-1), ids),
   ]);
-  const byId = new Map(totals.data.map((p) => [p.playerId, p]));
-  const lastNight = new Map(overnight.data.map((p) => [p.playerId, p]));
+  const byId = new Map(totals.map((p) => [p.playerId, p]));
+  const lastNight = new Map(overnight.map((p) => [p.playerId, p]));
   const g = (schedule.gameWeek.find((w) => w.date === today)?.games ?? [])
     .find((x) => (!x.gameScheduleState || x.gameScheduleState === "OK") && (x.homeTeam.abbrev === team || x.awayTeam.abbrev === team));
   const game = g && { start: g.startTimeUTC, home: g.homeTeam.abbrev === team, opp: g.homeTeam.abbrev === team ? g.awayTeam.abbrev : g.homeTeam.abbrev };

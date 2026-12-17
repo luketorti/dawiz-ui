@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { getJson, onlyIds, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { getJson, seasonTotals } from "../lib/nhl.mjs";
 
 // Injuries: every pool player (active roster or bench) on the current NHL injury list, with the owners who have him.
 // The NHL's API has no injury list, so this reads ESPN's public NHL injuries feed (the one behind espn.com's injury
@@ -19,9 +19,9 @@ const poolIds = rosters.flatMap((r) => [...r.players, ...(r.bench ?? [])].map((p
 export default async () => {
   const [feed, totals] = await Promise.all([
     getJson(ESPN),
-    skaterStats(`cayenneExp=${encodeURIComponent(`seasonId=${seasonId()} and gameTypeId=2${onlyIds(poolIds)}`)}`),
+    seasonTotals({ ids: poolIds, maxAge: 6 * 3600 }),
   ]);
-  const teamById = new Map(totals.data.map((p) => [p.playerId, p.teamAbbrevs.split(",").pop().trim()]));
+  const teamById = new Map(totals.map((p) => [p.playerId, p.teamAbbrevs.split(",").pop().trim()]));
 
   // name -> injury entries (a list, since two NHL players can share a name)
   const injured = new Map();

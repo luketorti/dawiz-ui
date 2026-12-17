@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { WEB, etDate, getJson, onlyIds, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { WEB, etDate, getJson, onlyIds, seasonId, seasonTotals, skaterStats } from "../lib/nhl.mjs";
 import { SEASON_GAMES, byStandings, cents, payPlaces, roundMoney, standingsKey } from "./standings.mjs";
 
 // The Money: what each owner has won so far. Everyone puts in ENTRY; the pots are paid by place in the owner
@@ -23,6 +23,7 @@ const HALFWAY_PAID = null;
 
 // Only owners' active players count, so only their stats are fetched.
 const activeIds = rosters.flatMap((r) => r.players.map((p) => p.id));
+// Only for the halfway date, and still on the stats service: needs replacing before HALFWAY passes.
 const totals = (exp) => skaterStats(`isAggregate=true&cayenneExp=${encodeURIComponent(exp + onlyIds(activeIds))}`);
 
 // Owners in standings order (best first) by their active players' totals, from one set of player totals.
@@ -41,18 +42,18 @@ export default async () => {
   const season = seasonId();
   const halfDone = today > HALFWAY;
   const [seasonRows, halfRows, nhlStandings] = await Promise.all([
-    totals(`seasonId=${season} and gameTypeId=2`),
+    seasonTotals({ ids: activeIds }),
     halfDone && !HALFWAY_PAID ? totals(`seasonId=${season} and gameDate<="${HALFWAY}" and gameTypeId=2`) : null,
     getJson(`${WEB}/standings/${today}`).catch(() => null),
   ]);
   const teams = nhlStandings?.standings ?? [];
   const seasonDone = teams.length > 0 && teams.every((t) => t.gamesPlayed >= SEASON_GAMES);
 
-  const ranked = ownerPoints(seasonRows.data);
+  const ranked = ownerPoints(seasonRows);
   const half = HALFWAY_PAID ? new Map(Object.entries(HALFWAY_PAID)) : pay(halfRows ? ownerPoints(halfRows.data) : ranked, HALF_PAY);
   const reg = pay(ranked, SEASON_PAY);
 
-  const tpById = new Map(seasonRows.data.map((p) => [p.playerId, p.points]));
+  const tpById = new Map(seasonRows.map((p) => [p.playerId, p.points]));
   const rmOwners = rosters.map(({ owner, players }) => ({ owner, players: players.map((p) => ({ ...p, tp: tpById.get(p.id) ?? 0 })) }));
   const rm = roundMoney(rmOwners);
 

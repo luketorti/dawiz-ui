@@ -31,10 +31,11 @@ Round money: in each draft round, the active players with at least 1 point are r
 
 - `public/` is the frontend: `index.html` (standings), `overnight.html` (everyone who scored last night, with their pool owner), `team.html` (one owner's roster, wide screens) and `draft.html` (recap of the draft, read from the static `draft.json`), sharing `style.css` and `common.js`. No framework or build step.
 - `netlify/functions/standings.mjs` and `overnight.mjs` are Netlify functions (shared helpers in `netlify/lib/nhl.mjs`). On each page load they pull stats, last night's games and today's schedule from the public NHL API and return JSON; `standings` totals each owner's active players, `overnight` lists last night's scorers and who owns them. (The NHL API can't be called straight from a browser, which is why the function exists.)
-- Player stats come through two functions in `netlify/lib/nhl.mjs`: `seasonTotals()` and `dayLines()` (one day's games). `SOURCE` at the top of that file picks the NHL service behind them:
-  - `"web"` (now): `api-web.nhle.com`. Season totals are all 32 teams' season stats added up; a day is its box scores. That service blocks us for 60 seconds after 50 requests in about 10 seconds, so the results are saved in Netlify Blobs (`netlify/lib/store.mjs`; files in `.netlify/` locally) and shared by every page: totals for 2 minutes, a finished day for good. If a refresh fails, a copy up to 30 minutes old is used.
-  - `"stats"`: `api.nhle.com/stats/rest/en/skater/summary`, one quick query, at most 100 rows per request (`skaterStats()` pages through). Since Dec 17, 2026 it refuses our queries (`Unsupported request (SEASON)`). To go back if it returns: change `SOURCE`, check the numbers locally, publish.
-  - Still on the stats service, so not working while it's refused: Who's Hot, starting the drop/pick, and The Money's Half-Way pot once its date has passed. They need totals over a range of dates.
+- Player stats come through a few functions in `netlify/lib/nhl.mjs`: `seasonTotals()`, `dayLines()` (one day's games), `rangeTotals()` (Who's Hot) and `totalsAsOf()` (the halfway pot and the drop/pick snapshot). `SOURCE` at the top of that file picks the NHL service behind them; both give the same numbers:
+  - `"stats"` (in use): `api.nhle.com/stats/rest/en/skater/summary`. Quick, but since Dec 17, 2026 it answers `400 Unsupported request (...)` unless a query is written exactly the way nhl.com does it. The rules are listed above `skaterStats()`. At most 100 rows per request, so `skaterStats()` pages through.
+  - `"web"` (standby): `api-web.nhle.com`. Adds up all 32 teams' season stats, and reads box scores for one day. To use it if the stats service stops answering: change `SOURCE`, check the numbers locally, publish. To try it locally: `NHL_SOURCE=web node server.mjs`.
+  - Both block us for 60 seconds after about 50 quick requests. So results are saved in Netlify Blobs (`netlify/lib/store.mjs`; files in `.netlify/` locally) and shared by every page: totals for 2 minutes (or until 10 AM ET if fetched since 4 AM, when no games are played), a finished day for good. If the NHL isn't answering, a copy up to 30 minutes old is used as is; Standings uses one up to a day old and says so at the top of the page.
+- `netlify/functions/morning.mjs` runs by itself every 20 minutes from 4:00 to 5:40 AM ET (an hour later in summer) and saves last night's scoring, the season totals as of last night, and any of the last 14 days still missing. Netlify only runs it on the published site. Its log line says what it saved.
 - `data/` holds the two spreadsheets you edit by hand. `data/teamFeed.csv` is the source of truth for who owns whom. `data/bibleFeed.csv` lists every player with their draft price and position, and is the source of truth for both. A drafted player listed at $0.00 is a "freebie" priced by draft position: (owners × 16 + 1 − pick) / 100.
 - `scripts/build-bible.mjs` turns the bible into `netlify/lib/bible.json`; `scripts/build-rosters.mjs` turns `data/teamFeed.csv` into `netlify/functions/rosters.json`, using bible positions.
 - `server.mjs` is a local stand-in for Netlify, for testing only.
@@ -128,11 +129,7 @@ Auto-publish is turned off. Pushing to GitHub does not change the live site; pub
 ## Known behavior
 
 - **Standings are live.** Season totals come straight from the NHL stats, so a point appears shortly after a game ends, including games finished earlier today. "Last Night" is only the previous day's games (Eastern time), so TP minus Last Night is not strictly "yesterday's standings" until the day rolls over. This was considered and deliberately left as is.
-- **The NHL stats endpoint returns 100 rows at most** (applies when `SOURCE` is `"stats"`). It used to honour `limit=-1` (all rows), but on Nov 20, 2026 it started ignoring it and quietly returning the first 100, while still reporting the full `total`. Nothing errored: players past row 100 just showed 0 GP and 0 points, so Standings collapsed. Never go back to a single `limit=-1` call; use `skaterStats()`. Related lessons:
-  - Sort the pages (`skaterStats()` sorts by player id). Without a fixed order, rows can shift between pages, so players get counted twice or missed.
-  - One page at a time, not all at once: the API rate-limits bursts (HTTP 429), and `getJson()` retries a few times when that happens.
-  - Filtering by player id (`playerId in (...)`) is quick. Filtering on a stat such as `points>=1` is very slow on the NHL's side (1-2 s a page), so Overnight fetches everything and filters in code instead.
-  - Paging means several requests per page load: about 1 s uncached for the whole league, 0.3-0.4 s for just the pool's players. The NHL's own cache (up to 5 minutes) makes repeat loads faster.
+- **The NHL's services change without notice.** On Nov 20, 2026 the stats service stopped honouring `limit=-1` and quietly returned the first 100 rows, so Standings collapsed without an error; on Dec 17 it began refusing queries not written nhl.com's way. If the pages stop loading, look at the function's log for the NHL's answer first: the word in brackets says which rule was broken. `skaterStats()` checks that it got every row.
 - **No auto-refresh.** Each page fetches its data once when opened; reload to update. The one exception is the Drop/Pick page while an event is live (a small check every 20 seconds, only while the page is on screen, about 2 credits for a 2-hour event). A tab left open from before a deploy keeps running the old code until reloaded.
 - **"Playing Tonight" / game pills** use the NHL schedule for today (Eastern date) and count every game today, played or not. Postponed games are ignored.
 - **Netlify badge.** Netlify adds its own "Powered by Netlify" badge and script to every page; it is not in this repo and can't be removed from the code.
@@ -140,7 +137,7 @@ Auto-publish is turned off. Pushing to GitHub does not change the live site; pub
 
 ## Data sources
 
-- Stats and schedule: `api-web.nhle.com` (public, no key); `api.nhle.com` before Dec 17, 2026
+- Stats and schedule: `api.nhle.com` and `api-web.nhle.com` (public, no key)
 - Player photos and team logos: `assets.nhle.com`
 - Player links: `nhl.com/player/{id}`
 - Page-view counts: GoatCounter (`gerryssites.goatcounter.com`, no cookies). `common.js` loads its script on the live site (`dawiz-ui.netlify.app`) only, so local testing and other copies of the site don't count; update that check if the site moves to another domain.

@@ -74,6 +74,7 @@ async function load() {
     const res = await fetch("/api/standings");
     if (!res.ok) throw new Error(res.status);
     data = await res.json();
+    showNotice(data.notice);
     // every NHL team can be picked (owners' teams are added too, in case the league list is ever out of date)
     const raw = new URLSearchParams(location.search).get("team")?.toUpperCase();
     const want = /^[A-Z]{3}$/.test(raw ?? "") ? raw : null; // it goes into the page, so only a 3-letter code

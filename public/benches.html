@@ -53,6 +53,7 @@ async function load() {
     const r = await fetch("/api/standings");
     if (!r.ok) throw new Error(r.status);
     const data = await r.json();
+    showNotice(data.notice);
     owners = data.owners.map((o) => o.owner).sort();
     const byId = new Map();
     for (const o of data.owners) {

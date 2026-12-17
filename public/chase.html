@@ -68,7 +68,8 @@ async function load() {
   try {
     const r = await fetch("/api/standings");
     if (!r.ok) throw new Error(r.status);
-    const { owners } = await r.json();
+    const { owners, notice } = await r.json();
+    showNotice(notice);
     if (!owners[0].left) throw new Error("no games-left data");
     render(owners);
   } catch (e) {

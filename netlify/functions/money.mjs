@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { WEB, etDate, getJson, onlyIds, seasonId, seasonTotals, skaterStats } from "../lib/nhl.mjs";
+import { etDate, seasonId, seasonTotals, teamGamesPlayed, totalsAsOf } from "../lib/nhl.mjs";
 import { SEASON_GAMES, byStandings, cents, payPlaces, roundMoney, standingsKey } from "./standings.mjs";
 
 // The Money: what each owner has won so far. Everyone puts in ENTRY; the pots are paid by place in the owner
@@ -23,8 +23,6 @@ const HALFWAY_PAID = null;
 
 // Only owners' active players count, so only their stats are fetched.
 const activeIds = rosters.flatMap((r) => r.players.map((p) => p.id));
-// Only for the halfway date, and still on the stats service: needs replacing before HALFWAY passes.
-const totals = (exp) => skaterStats(`isAggregate=true&cayenneExp=${encodeURIComponent(exp + onlyIds(activeIds))}`);
 
 // Owners in standings order (best first) by their active players' totals, from one set of player totals.
 const ownerPoints = (rows) => {
@@ -41,16 +39,15 @@ export default async () => {
   const today = etDate();
   const season = seasonId();
   const halfDone = today > HALFWAY;
-  const [seasonRows, halfRows, nhlStandings] = await Promise.all([
+  const [seasonRows, halfRows, teams] = await Promise.all([
     seasonTotals({ ids: activeIds }),
-    halfDone && !HALFWAY_PAID ? totals(`seasonId=${season} and gameDate<="${HALFWAY}" and gameTypeId=2`) : null,
-    getJson(`${WEB}/standings/${today}`).catch(() => null),
+    halfDone && !HALFWAY_PAID ? totalsAsOf(HALFWAY, activeIds) : null,
+    teamGamesPlayed().catch(() => new Map()),
   ]);
-  const teams = nhlStandings?.standings ?? [];
-  const seasonDone = teams.length > 0 && teams.every((t) => t.gamesPlayed >= SEASON_GAMES);
+  const seasonDone = teams.size > 0 && [...teams.values()].every((gp) => gp >= SEASON_GAMES);
 
   const ranked = ownerPoints(seasonRows);
-  const half = HALFWAY_PAID ? new Map(Object.entries(HALFWAY_PAID)) : pay(halfRows ? ownerPoints(halfRows.data) : ranked, HALF_PAY);
+  const half = HALFWAY_PAID ? new Map(Object.entries(HALFWAY_PAID)) : pay(halfRows ? ownerPoints(halfRows) : ranked, HALF_PAY);
   const reg = pay(ranked, SEASON_PAY);
 
   const tpById = new Map(seasonRows.map((p) => [p.playerId, p.points]));

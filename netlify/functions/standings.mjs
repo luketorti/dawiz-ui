@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { WEB, dayLines, etDate, getJson, seasonId, seasonTotals } from "../lib/nhl.mjs";
+import { WEB, dayLines, etDate, getJson, seasonId, seasonTotalsOrBackup, teamGamesPlayed, weekGames } from "../lib/nhl.mjs";
 
 export const SEASON_GAMES = 84; // 84-game seasons from 2026-27 (1344 league games)
 const teamCache = new Map(); // playerId -> current team, for players with no games yet
@@ -65,24 +65,28 @@ export default async () => {
   const yesterday = etDate(-1);
   const season = seasonId();
 
-  const [totals, overnight, schedule, nhlStandings] = await Promise.all([
-    seasonTotals({ ids: poolIds }),
-    dayLines(yesterday, poolIds),
-    getJson(`${WEB}/schedule/${today}`),
-    getJson(`${WEB}/standings/${today}`).catch(() => null), // only for games left (The Chase); not worth failing over
+  // Without season totals there is no page. If only last night or today's games fail, show the rest and say so.
+  const failed = [];
+  const or = (what, instead) => (e) => (console.warn(`standings: ${what}: ${e.message}`), failed.push(what), instead);
+  const [{ rows: totals, savedAt }, overnight, week, gamesPlayed] = await Promise.all([
+    seasonTotalsOrBackup({ ids: poolIds }),
+    dayLines(yesterday, poolIds).catch(or("last night's points", [])),
+    weekGames().catch(or("today's games", [])),
+    teamGamesPlayed().catch(() => new Map()), // only for games left (The Chase)
   ]);
-  // team -> regular-season games left
-  const teamLeft = new Map((nhlStandings?.standings ?? []).map((t) => [t.teamAbbrev.default, SEASON_GAMES - t.gamesPlayed]));
+  const notice = [
+    savedAt && `The NHL's stats aren't loading right now, so these are saved from ${new Date(savedAt).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", hour: "numeric", minute: "2-digit" })} ET.`,
+    failed.length && `Missing for now: ${failed.join(" and ")}.`,
+  ].filter(Boolean).join(" ");
+  const teamLeft = new Map([...gamesPlayed].map(([team, gp]) => [team, SEASON_GAMES - gp])); // regular-season games left
 
   const byId = new Map(totals.map((p) => [p.playerId, p]));
   const lastNight = new Map(overnight.map((p) => [p.playerId, p]));
-  // team -> that team's game today: opponent, home/away and UTC start time.
-  // Postponed games are ignored. Finished games still count; we just show today's games.
+  // team -> that team's game today: opponent, home/away and UTC start time. Finished games still count.
   const todaysGames = new Map();
-  for (const g of schedule.gameWeek.find((w) => w.date === today)?.games ?? []) {
-    if (g.gameScheduleState && g.gameScheduleState !== "OK") continue;
-    todaysGames.set(g.awayTeam.abbrev, { start: g.startTimeUTC, opp: g.homeTeam.abbrev, home: false });
-    todaysGames.set(g.homeTeam.abbrev, { start: g.startTimeUTC, opp: g.awayTeam.abbrev, home: true });
+  for (const g of week.filter((x) => x.date === today)) {
+    todaysGames.set(g.away, { start: g.start, opp: g.home, home: false });
+    todaysGames.set(g.home, { start: g.start, opp: g.away, home: true });
   }
 
   const withStats = (list) =>
@@ -140,7 +144,7 @@ export default async () => {
 
   owners.sort((x, y) => byStandings(x, y) || x.owner.localeCompare(y.owner));
 
-  return new Response(JSON.stringify({ asOf: today, overnightDate: yesterday, season, owners }), {
+  return new Response(JSON.stringify({ asOf: today, overnightDate: yesterday, season, ...(notice && { notice }), owners }), {
     headers: {
       "content-type": "application/json",
       "cache-control": "public, max-age=60, s-maxage=120",

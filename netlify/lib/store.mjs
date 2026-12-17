@@ -28,7 +28,8 @@ export async function save(key, value) {
   }
 }
 
-// Only one function at a time may refresh a key. True = it's yours for `ms`; false = someone else has it.
+// Only one function at a time may refresh a key. true = it's yours for `ms`; false = someone else is at
+// it; "failed" = someone tried less than a minute ago and it didn't work.
 // Locally there is one process, and shared() in nhl.mjs already joins its own simultaneous requests.
 export async function claim(key, ms) {
   if (!onNetlify()) return true;
@@ -36,7 +37,7 @@ export async function claim(key, ms) {
     const s = await blobs();
     const name = `claim-${key}`;
     const held = await s.getWithMetadata(name, { type: "json" });
-    if (held && held.data.until > Date.now()) return false;
+    if (held && held.data.until > Date.now()) return held.data.failed ? "failed" : false;
     const { modified } = await s.setJSON(name, { until: Date.now() + ms }, held ? { onlyIfMatch: held.etag } : { onlyIfNew: true });
     return modified;
   } catch (e) {
@@ -49,7 +50,7 @@ export async function claim(key, ms) {
 export async function release(key, ms = 0) {
   if (!onNetlify()) return;
   try {
-    await (await blobs()).setJSON(`claim-${key}`, { until: Date.now() + ms });
+    await (await blobs()).setJSON(`claim-${key}`, { until: Date.now() + ms, failed: ms > 0 });
   } catch (e) {
     warn(`releasing ${key}`, e);
   }

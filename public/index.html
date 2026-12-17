@@ -80,6 +80,7 @@ async function load() {
     const r = await fetch("/api/standings");
     if (!r.ok) throw new Error(r.status);
     data = await r.json();
+    showNotice(data.notice);
     $("#err").hidden = true;
     render();
   } catch (e) {

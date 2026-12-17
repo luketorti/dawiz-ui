@@ -48,7 +48,9 @@ async function load() {
   try {
     const r = await fetch("/api/hot");
     if (!r.ok) throw new Error(r.status);
-    render(await r.json());
+    const data = await r.json();
+    if (data.owners) return render(data);
+    $("#chart").innerHTML = `<div class="empty">Still collecting the last 14 days: ${data.ready} of ${data.days} so far. Reload in a minute.</div>`;
   } catch (e) {
     $("#chart").innerHTML = `<div class="empty" style="color:var(--worst)">Couldn't load the last 14 days. Try refreshing.</div>`;
   }

@@ -1,6 +1,6 @@
 import rosters from "./rosters.json" with { type: "json" };
 import bible from "../lib/bible.json" with { type: "json" };
-import { etDate, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { etDate, totalsAsOf } from "../lib/nhl.mjs";
 import { HALFWAY } from "./money.mjs";
 import { check, replay } from "../../public/droppick-core.mjs";
 
@@ -36,16 +36,13 @@ async function storage() {
   };
 }
 
-// Every skater's season totals up to asOf (one paged NHL call; a second one for teams, which an aggregate query
-// leaves out), plus pool players who hadn't played by then.
+// Every skater's season totals up to asOf, plus pool players who hadn't played by then.
 async function snapshot(asOf) {
-  const rows = await skaterStats(`isAggregate=true&cayenneExp=${encodeURIComponent(`seasonId=${seasonId(asOf)} and gameDate<="${asOf}" and gameTypeId=2`)}`);
-  const teams = await skaterStats(`cayenneExp=${encodeURIComponent(`seasonId=${seasonId(asOf)} and gameTypeId=2`)}`);
-  const teamOf = new Map(teams.data.map((p) => [p.playerId, p.teamAbbrevs?.split(",").pop().trim() ?? null]));
+  const rows = await totalsAsOf(asOf);
   const stats = {};
-  for (const p of rows.data) {
+  for (const p of rows) {
     stats[p.playerId] = {
-      name: p.skaterFullName, pos: bible[p.playerId]?.pos ?? p.positionCode, team: teamOf.get(p.playerId) ?? null,
+      name: p.skaterFullName, pos: bible[p.playerId]?.pos ?? p.positionCode, team: p.teamAbbrevs?.split(",").pop().trim() || null,
       cost: bible[p.playerId]?.cost ?? null, gp: p.gamesPlayed, g: p.goals, a: p.assists, tp: p.points,
     };
   }
@@ -90,7 +87,8 @@ export default async (req) => {
     // Default: the halfway date. Never later than yesterday (the last complete day), so a rehearsal before the
     // halfway date uses the stats so far.
     const asOf = [/^\d{4}-\d{2}-\d{2}$/.test(body.asOf ?? "") ? body.asOf : HALFWAY, etDate(-1)].sort()[0];
-    const start = await snapshot(asOf);
+    const start = await snapshot(asOf).catch((e) => ({ error: e.days ? `Still collecting the stats (${e.ready} of ${e.days} days). Try again in a minute.` : "Couldn't get the stats from the NHL. Try again in a minute." }));
+    if (start.error) return json(start, 503);
     await db.set("start", start);
     await db.set("log", { v: 0, entries: [] });
     return json({ ok: true, id: start.id, v: 0 });

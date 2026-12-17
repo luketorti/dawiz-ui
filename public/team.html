@@ -44,6 +44,7 @@ async function load() {
     const r = await fetch("/api/standings");
     if (!r.ok) throw new Error(r.status);
     data = await r.json();
+    showNotice(data.notice);
     // Owners alphabetically, like the Draft filter (the rank shows in the summary line). Default to the leader when
     // the URL names no (known) owner.
     $("#owner").innerHTML = data.owners.map((o) => o.owner).sort().map((n) => `<option>${n}</option>`).join("");

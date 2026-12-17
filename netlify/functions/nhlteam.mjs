@@ -1,5 +1,5 @@
 import bible from "../lib/bible.json" with { type: "json" };
-import { WEB, dayLines, etDate, getJson, seasonTotals } from "../lib/nhl.mjs";
+import { WEB, dayLines, etDate, getJson, seasonTotals, weekGames } from "../lib/nhl.mjs";
 
 // One NHL team's current skaters (/api/nhlteam?team=EDM) with season totals, last night's line, bible position and
 // price, and the team's game today. The NHL team page merges in owners from /api/standings. Goalies are left out
@@ -9,7 +9,7 @@ export default async (req) => {
   if (!/^[A-Z]{3}$/.test(team)) return new Response("team must be a 3-letter code", { status: 400 });
   const today = etDate();
 
-  const [roster, schedule] = await Promise.all([getJson(`${WEB}/roster/${team}/current`), getJson(`${WEB}/schedule/${today}`)]);
+  const [roster, week] = await Promise.all([getJson(`${WEB}/roster/${team}/current`), weekGames()]);
   const ids = [...roster.forwards, ...roster.defensemen].map((p) => p.id);
   const [totals, overnight] = await Promise.all([
     seasonTotals({ ids }),
@@ -17,9 +17,8 @@ export default async (req) => {
   ]);
   const byId = new Map(totals.map((p) => [p.playerId, p]));
   const lastNight = new Map(overnight.map((p) => [p.playerId, p]));
-  const g = (schedule.gameWeek.find((w) => w.date === today)?.games ?? [])
-    .find((x) => (!x.gameScheduleState || x.gameScheduleState === "OK") && (x.homeTeam.abbrev === team || x.awayTeam.abbrev === team));
-  const game = g && { start: g.startTimeUTC, home: g.homeTeam.abbrev === team, opp: g.homeTeam.abbrev === team ? g.awayTeam.abbrev : g.homeTeam.abbrev };
+  const g = week.find((x) => x.date === today && (x.home === team || x.away === team));
+  const game = g && { start: g.start, home: g.home === team, opp: g.home === team ? g.away : g.home };
 
   const players = [...roster.forwards, ...roster.defensemen].map((p) => {
     const s = byId.get(p.id);

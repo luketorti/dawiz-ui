@@ -1,5 +1,5 @@
 import rosters from "./rosters.json" with { type: "json" };
-import { etDate, onlyIds, seasonId, skaterStats } from "../lib/nhl.mjs";
+import { etDate, rangeTotals, seasonTotals } from "../lib/nhl.mjs";
 
 // Who's Hot: points each owner's active players scored over the last 14 complete ET days, and what the same games
 // would have produced at the owner's season pace. Bench players don't count, same as the standings.
@@ -7,17 +7,20 @@ const DAYS = 14;
 
 // Only owners' active players count, so only their stats are fetched.
 const activeIds = rosters.flatMap((r) => r.players.map((p) => p.id));
-const totals = (exp) => skaterStats(`isAggregate=true&cayenneExp=${encodeURIComponent(exp + onlyIds(activeIds))}`);
 
 export default async () => {
   const from = etDate(-DAYS);
   const to = etDate(-1);
-  const [season, recent] = await Promise.all([
-    totals(`seasonId=${seasonId()} and gameTypeId=2`),
-    totals(`gameDate>="${from}" and gameDate<="${to}" and gameTypeId=2`),
-  ]);
-  const seasonById = new Map(season.data.map((p) => [p.playerId, p]));
-  const recentById = new Map(recent.data.map((p) => [p.playerId, p]));
+  let season, recent;
+  try {
+    [season, recent] = await Promise.all([seasonTotals({ ids: activeIds, maxAge: 3600 }), rangeTotals(from, to, activeIds)]);
+  } catch (e) {
+    if (!e.days) throw e;
+    // Still collecting the days (a new site, or the morning job missed several): say how far along it is.
+    return new Response(JSON.stringify({ ready: e.ready, days: e.days }), { headers: { "content-type": "application/json", "cache-control": "no-store" } });
+  }
+  const seasonById = new Map(season.map((p) => [p.playerId, p]));
+  const recentById = new Map(recent.map((p) => [p.playerId, p]));
   const sum = (byId, players, k) => players.reduce((n, p) => n + (byId.get(p.id)?.[k] ?? 0), 0);
 
   const owners = rosters.map(({ owner, players }) => {

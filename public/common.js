@@ -102,6 +102,16 @@ if (location.hostname === "dawiz-ui.netlify.app") {
   document.head.append(gc);
 }
 
+// /api/standings adds a `notice` when the NHL isn't answering and it had to use saved numbers. Shown above the page's
+// content; nothing normally.
+const showNotice = (text) => {
+  if (!text) return;
+  const p = document.createElement("p");
+  p.className = "notice";
+  p.textContent = text;
+  $(".topbar").after(p);
+};
+
 const price = (c) => (c == null ? "" : ` · $${c.toFixed(2)}`);
 const initials = (n) => n.split(" ").map((w) => w[0]).slice(0, 2).join("");
 const photo = (p) => `<span class="photo"><img loading="lazy" alt="" src="https://assets.nhle.com/mugs/nhl/latest/${p.id}.png" onerror="this.parentNode.textContent='${initials(p.name)}'"></span>`;

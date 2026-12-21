@@ -21,7 +21,7 @@ const MAX_COST = 2.5; // same limit as the Undrafted page
 const json = (body, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", "cache-control": "no-store" } });
 
-async function storage() {
+export async function storage() {
   if (globalThis.Netlify) {
     const { getStore } = await import("@netlify/blobs");
     const s = getStore({ name: "droppick", consistency: "strong" });

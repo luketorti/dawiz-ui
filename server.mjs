@@ -8,12 +8,13 @@ import hot from "./netlify/functions/hot.mjs";
 import nhlteam from "./netlify/functions/nhlteam.mjs";
 import money from "./netlify/functions/money.mjs";
 import injuries from "./netlify/functions/injuries.mjs";
+import status from "./netlify/functions/status.mjs";
 import droppick from "./netlify/functions/droppick.mjs";
 
 // Organizer password for the drop/pick page when testing locally (Netlify uses the DROPPICK_KEY environment variable).
 process.env.DROPPICK_KEY ??= "local";
 
-const api = { "/api/standings": standings, "/api/overnight": overnight, "/api/undrafted": undrafted, "/api/hot": hot, "/api/nhlteam": nhlteam, "/api/money": money, "/api/injuries": injuries, "/api/droppick": droppick };
+const api = { "/api/standings": standings, "/api/overnight": overnight, "/api/undrafted": undrafted, "/api/hot": hot, "/api/nhlteam": nhlteam, "/api/money": money, "/api/injuries": injuries, "/api/droppick": droppick, "/api/status": status };
 const types = { html: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript", json: "application/json", png: "image/png" };
 
 createServer(async (req, res) => {

@@ -560,3 +560,27 @@ img.logo[data-team] { cursor: pointer; }
   /* nothing below ~14px on phones */
   .dpm .dl, .dprh, .dpr .where, .dpm .src { font-size: .85rem; }
 }
+
+/* Admin page: one line per check. Problems are red and to-dos in the accent colour; OK stays grey (green means points). */
+.adsum { margin-bottom: 14px; }
+.adsum.bad { padding: 10px 14px; border-radius: 10px; background: color-mix(in srgb, var(--worst) 14%, transparent); }
+.adm { margin-bottom: 18px; }
+.adm h2 { margin: 0 4px 10px; font-size: 1.25rem; }
+.adr { display: grid; grid-template-columns: 11rem 1fr auto; gap: 4px 14px; align-items: baseline; padding: 11px 16px; border-top: 1px solid var(--line); }
+.adr:first-child { border-top: 0; }
+.adt { color: var(--muted); overflow-wrap: anywhere; }
+.adt a { color: var(--accent); }
+.adp { font-size: .85rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; white-space: nowrap; color: var(--muted); background: color-mix(in srgb, var(--muted) 16%, transparent); }
+.adp.wait { background: none; }
+.adp.todo { color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.adp.bad { color: var(--worst); background: color-mix(in srgb, var(--worst) 14%, transparent); }
+.adlogin { padding: 18px 16px; }
+.adlogin label { font-weight: 700; }
+.adlogin div { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.adlogin input { font: inherit; flex: 0 1 18rem; min-width: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+.adlogin button { font: inherit; font-weight: 600; padding: 8px 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--card); cursor: pointer; }
+.aderr { margin: 10px 0 0; color: var(--worst); font-weight: 600; }
+@media (max-width: 700px) {
+  .adr { grid-template-columns: 1fr auto; }
+  .adt { grid-column: 1 / -1; grid-row: 2; }
+}

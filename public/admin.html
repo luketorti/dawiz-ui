@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DaWiz · Admin</title>
+<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}</script>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <nav class="nav" id="nav"></nav>
+  <header>
+    <h1>Admin</h1>
+    <span class="sub" id="when"></span>
+  </header>
+  <div id="page"></div>
+</main>
+<script src="/common.js"></script>
+<script>
+// How the site is doing, for the organizer (/api/status). It only shows things; nothing can be changed here.
+// Same password as the drop/pick, remembered until the browser tab is closed, so signing in on one page covers both.
+let key = sessionStorage.getItem("dpKey") ?? "";
+const README = "https://github.com/luketorti/dawiz-ui";
+const link = (hash, text) => `<a href="${README}#${hash}" target="_blank" rel="noopener">${text}</a>`;
+const day = (d) => new Date(`${d}T12:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const time = (ms) => new Date(ms).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+const next = (d) => { const t = new Date(`${d}T12:00Z`); t.setUTCDate(t.getUTCDate() + 1); return t.toISOString().slice(0, 10); };
+
+// One line: state is "ok", "wait" (nothing to do yet), "todo" (your turn) or "bad" (something is wrong)
+const LABEL = { ok: "OK", done: "Done", wait: "Waiting", todo: "To do", bad: "Check" };
+const row = (state, name, text) => ({ state, name, text });
+const section = (title, rows) => `<section class="adm"><h2>${title}</h2><div class="card">${rows.map((r) => `
+  <div class="adr"><b>${r.name}</b><span class="adt">${r.text}</span><span class="adp ${r.state}">${LABEL[r.state]}</span></div>`).join("")}</div></section>`;
+
+function health(d) {
+  const rows = [];
+  // The timer's last run is at 5:40 AM ET in winter and 6:40 in summer; before 7 it may simply not be done yet.
+  const early = d.hour < 7;
+  rows.push(d.storage ? row("ok", "Storage", "Answering.") : row("bad", "Storage", "Not answering. Pages still work, but every visit has to ask the NHL again."));
+  const m = d.morning;
+  rows.push(!m ? row(early ? "wait" : "bad", "Overnight timer", "No run recorded yet. It runs by itself early every morning, but only on a published site.")
+    : m.failed ? row("bad", "Overnight timer", `Last run ${time(m.at)} failed: ${esc(m.result)}.`)
+    : row(d.now - m.at > 27 * 36e5 ? "bad" : "ok", "Overnight timer", `Last run ${time(m.at)}: ${esc(m.result).replace(/\d{4}-\d\d-\d\d/g, day)}.`));
+  rows.push(d.totalsSaved ? row("ok", "Last night's totals", `Saved for ${day(d.yesterday)}.`)
+    : row(early ? "wait" : "bad", "Last night's totals", `Not saved for ${day(d.yesterday)}${early ? " yet." : "."}`));
+  const missing = early ? d.missing.filter((x) => x !== d.yesterday) : d.missing;
+  rows.push(missing.length ? row("bad", "Daily scoring", `Missing ${missing.length} of the last ${d.days} days: ${missing.map(day).join("; ")}. The timer fills these in over the next mornings.`)
+    : row("ok", "Daily scoring", `The last ${d.days} days are saved.`));
+  const uses = { stats: d.source === "stats" ? "Player stats." : "Standby for player stats.", web: d.source === "web" ? "Player stats, schedule and NHL standings." : "Schedule and NHL standings; standby for player stats." };
+  const feed = (name, s, use) => rows.push(row(s.ok ? "ok" : "bad", name, `${use} ${s.ok ? "Answering." : `Problem: ${esc(s.error)}.`}`));
+  feed("NHL stats service", d.services.stats, uses.stats);
+  feed("NHL web service", d.services.web, uses.web);
+  feed("ESPN injuries", d.services.injuries, "Injury page and pills.");
+  if (d.totalsAt) rows.push(row("ok", "Season totals", `Last fetched ${time(d.totalsAt)}. They refresh when someone opens a page.`));
+  return rows;
+}
+
+// record: public/droppick.json, there once the finish script's changes are published
+function season(d, record) {
+  const rows = [];
+  const { date, saved, frozen } = d.halfway;
+  const past = d.today > date;
+  const finished = record?.start?.asOf === date;
+  const e = d.dropPick;
+  const test = e.asOf && e.asOf !== date; // started before the halfway date: a rehearsal
+
+  const soon = !saved && !frozen && d.today === next(date) && d.hour < 7; // the timer is about to save the halfway totals
+
+  const half = d.games && d.games.total / 2;
+  if (d.games && (past ? d.games.played < half : d.games.played >= half)) {
+    rows.push(row("bad", "Halfway date", `Set to ${day(date)}, but the league has played ${d.games.played} games and half is ${half}. Check the date.`));
+  }
+  rows.push(frozen ? row("done", "Halfway totals", `${day(date)}. The Half-Way winners are locked in.`)
+    : saved ? row("done", "Halfway totals", `Saved for ${day(date)}.`)
+    : !past ? row("wait", "Halfway totals", `The season's halfway day is ${day(date)}. The timer saves the totals early the next morning.`)
+    : soon ? row("wait", "Halfway totals", `Not saved for ${day(date)} yet; the timer runs early this morning.`)
+    : row("bad", "Halfway totals", `Not saved for ${day(date)}. The site will try to work them out from the NHL's numbers, so check The Money before the drop/pick.`));
+
+  const event = `<a href="/droppick.html">Drop/Pick page</a>`;
+  if (e.status === "unknown") rows.push(row("bad", "Drop/pick", "Couldn't read the event."));
+  else if (test) rows.push(row("todo", "Drop/pick", `A test event is on the site (stats as of ${day(e.asOf)}, ${e.choices} choices). Delete it on the ${event} before the real one.`));
+  else if (finished) rows.push(row("done", "Drop/pick", "Finished, and the new teams are on the site."));
+  else if (e.status === "live") rows.push(row("todo", "Drop/pick", `Under way: ${e.choices} choices so far. Enter them on the ${event}.`));
+  else if (e.status === "done") rows.push(row("done", "Drop/pick", `All ${e.choices} choices are in.`));
+  else if (soon) rows.push(row("wait", "Drop/pick", "Can start once the halfway totals are saved this morning."));
+  else rows.push(past ? row("todo", "Drop/pick", `Ready when you are. Start it on the ${event}.`) : row("wait", "Drop/pick", `Can start ${day(next(date))} or later. No event is on the site.`));
+
+  rows.push(finished ? row("done", "New teams", "Published.")
+    : e.status === "done" && !test ? row("todo", "New teams", `Run the finish script, check, and publish: ${link("1-midseason-droppick-some-owners-teams-change", "steps in the README")}.`)
+    : row("wait", "New teams", "After the drop/pick: run the finish script and publish."));
+  if (finished && !test && e.status !== "none" && e.status !== "unknown") rows.push(row("todo", "Clean up", `The new teams are published, so the event can be deleted on the ${event}.`));
+
+  const g = d.games;
+  const played = g ? `${g.played.toLocaleString()} of ${g.total.toLocaleString()} games played.` : "";
+  rows.push(g && g.played >= g.total ? row("done", "Regular season", `${played} The Money is final.`)
+    : row("wait", "Regular season", `${played}${d.seasonEnd ? ` Ends ${day(d.seasonEnd)}.` : ""}` || "The NHL isn't answering."));
+  rows.push(row("wait", "Next season", `New bible, draft, teams and halfway date: ${link("2-new-year-new-bible-new-draft-new-teams", "steps in the README")}.`));
+  return rows;
+}
+
+function drawLogin(error = "") {
+  $("#when").textContent = "";
+  $("#page").innerHTML = `<form class="card adlogin" id="login">
+    <label for="pw">Organizer password</label>
+    <div><input type="password" id="pw" autocomplete="current-password" required><button>Open</button></div>
+    ${error ? `<p class="aderr">${esc(error)}</p>` : ""}</form>`;
+  $("#login").addEventListener("submit", (e) => { e.preventDefault(); key = $("#pw").value; load(); });
+  $("#pw").focus();
+}
+
+async function load() {
+  $("#page").innerHTML = `<div class="card"><div class="empty">Checking…</div></div>`;
+  try {
+    const [r, record] = await Promise.all([
+      fetch("/api/status", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ key }) }),
+      fetch("/droppick.json").then((x) => (x.ok ? x.json() : null)).catch(() => null),
+    ]);
+    if (r.status === 403) {
+      key = "";
+      sessionStorage.removeItem("dpKey");
+      return drawLogin((await r.json()).error);
+    }
+    if (!r.ok) throw new Error(r.status);
+    const d = await r.json();
+    sessionStorage.setItem("dpKey", key);
+    const site = health(d), year = season(d, record);
+    const names = (s) => [...site, ...year].filter((x) => x.state === s).map((x) => x.name);
+    const bad = names("bad"), todo = names("todo");
+    $("#when").textContent = `Checked ${new Date(d.now).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+    $("#page").innerHTML = `<p class="intro adsum${bad.length ? " bad" : ""}">${bad.length ? `<b>Needs a look:</b> ${bad.join(", ")}.` : "<b>Everything is working.</b>"}${todo.length ? ` <b>To do:</b> ${todo.join(", ")}.` : ""}</p>
+      ${section("The season", year)}${section("The site", site)}
+      <p class="note">This page only shows how things stand; reload it to check again. <button class="linkbtn" id="out">Sign out</button></p>`;
+    $("#out").addEventListener("click", () => { key = ""; sessionStorage.removeItem("dpKey"); drawLogin(); });
+  } catch {
+    $("#page").innerHTML = `<div class="card"><div class="empty" style="color:var(--worst)">Couldn't load the status. Try reloading.</div></div>`;
+  }
+}
+key ? load() : drawLogin();
+</script>
+</body>
+</html>

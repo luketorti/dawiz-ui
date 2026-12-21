@@ -17,6 +17,17 @@ export async function load(key) {
   }
 }
 
+// Whether the storage answers at all (load() can't tell "nothing saved" from "storage is down"). For the Admin page.
+export async function storageWorks() {
+  try {
+    if (onNetlify()) await (await blobs()).get("schedule");
+    return true;
+  } catch (e) {
+    warn("the check", e);
+    return false;
+  }
+}
+
 export async function save(key, value) {
   try {
     if (onNetlify()) return void (await (await blobs()).setJSON(key, value));

@@ -4,7 +4,7 @@ import { getJson, seasonTotals } from "../lib/nhl.mjs";
 // Injuries: every pool player (active roster or bench) on the current NHL injury list, with the owners who have him.
 // The NHL's API has no injury list, so this reads ESPN's public NHL injuries feed (the one behind espn.com's injury
 // page; unofficial, no key needed). ESPN has its own player ids, so players are matched by name and NHL team.
-const ESPN = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries";
+export const ESPN = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/injuries";
 // ESPN team codes that differ from the NHL's
 const TEAM = { LA: "LAK", NJ: "NJD", SJ: "SJS", TB: "TBL", UTAH: "UTA" };
 // Most serious first: long-term IR, IR, IR (non-roster), out, day-to-day

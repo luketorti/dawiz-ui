@@ -188,6 +188,30 @@ export async function teamGamesPlayed() {
   return new Map(copy.data);
 }
 
+// For the Admin page: asks each NHL service one small question, right now, past the saved copies. Gives
+// { stats, web }, each { ok, error }; web also has `end`, the last day of the regular season.
+export async function checkServices() {
+  const season = seasonId();
+  const exp = encodeURIComponent(["gameTypeId=2", `seasonId<=${season}`, `seasonId>=${season}`].join(" and "));
+  const [stats, web] = await Promise.all([
+    probe(`${STATS}?isAggregate=false&isGame=false&sort=${SORT}&start=0&limit=1&cayenneExp=${exp}`, (d) => Array.isArray(d.data)),
+    probe(`${WEB}/schedule/${etDate()}`, (d) => Array.isArray(d.gameWeek)),
+  ]);
+  return { stats: { ok: stats.ok, error: stats.error }, web: { ok: web.ok, error: web.error, end: web.data?.regularSeasonEndDate ?? null } };
+}
+
+// One request, no retries, 6 seconds at most: { ok, error, data }. `looksRight` checks the shape of the answer.
+export async function probe(url, looksRight) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(6000) });
+    if (!r.ok) return { ok: false, error: `it answered with error ${r.status}` };
+    const data = await r.json();
+    return looksRight(data) ? { ok: true, error: null, data } : { ok: false, error: "its answer has changed shape" };
+  } catch (e) {
+    return { ok: false, error: e.name === "TimeoutError" ? "no answer within 6 seconds" : "couldn't reach it" };
+  }
+}
+
 // The morning job (functions/morning.mjs). Saves yesterday's scoring and the season totals as of yesterday, then any of
 // the last `back` days still missing, newest first, until it has made about `most` NHL requests. Run it again later for
 // the rest.

@@ -18,6 +18,7 @@ export const HALFWAY = "2027-01-03";
 // midseason drop/pick. scripts/finish-droppick.mjs freezes the winners here, e.g. {"Phil":25,"Matt":15}; set it back to
 // null for a new season.
 const HALFWAY_PAID = null;
+export const halfwayFrozen = () => !!HALFWAY_PAID; // for the Admin page
 // Places follow the DaWiz standings order (rule 9: TP, then PPG, then goals, then fewest GP); only owners equal on
 // all four share the places they cover, like Round Money.
 
